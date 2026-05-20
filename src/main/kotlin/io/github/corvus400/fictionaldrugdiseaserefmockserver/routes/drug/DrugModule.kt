@@ -229,9 +229,57 @@ fun Application.drugModule(scenarioManager: ScenarioManager) {
                         ?: SearchDefaults.DEFAULT_PAGE_SIZE
                     ).coerceAtMost(maximumValue = SearchDefaults.MAX_PAGE_SIZE)
                 val atcPrefix = call.request.queryParameters["category_atc"]
-                val regulatoryClass = call.request.queryParameters["regulatory_class"]
-                val route = call.request.queryParameters["route"]
-                val dosageForm = call.request.queryParameters["dosage_form"]
+                val regulatoryClasses = call.request.queryParameters
+                    .getAll(name = "regulatory_class")
+                    .orEmpty()
+                    .mapNotNull { raw ->
+                        val matched = RegulatoryClass.entries.firstOrNull { it.serialName == raw }
+                        if (matched == null) {
+                            call.respond(
+                                status = HttpStatusCode.BadRequest,
+                                message = ErrorResponse(
+                                    code = "INVALID_REGULATORY_CLASS",
+                                    message = "Unknown regulatory_class: $raw",
+                                ),
+                            )
+                            return@handle
+                        }
+                        matched
+                    }
+                val routes = call.request.queryParameters
+                    .getAll(name = "route")
+                    .orEmpty()
+                    .mapNotNull { raw ->
+                        val matched = RouteOfAdministration.entries.firstOrNull { it.serialName == raw }
+                        if (matched == null) {
+                            call.respond(
+                                status = HttpStatusCode.BadRequest,
+                                message = ErrorResponse(
+                                    code = "INVALID_ROUTE",
+                                    message = "Unknown route: $raw",
+                                ),
+                            )
+                            return@handle
+                        }
+                        matched
+                    }
+                val dosageForms = call.request.queryParameters
+                    .getAll(name = "dosage_form")
+                    .orEmpty()
+                    .mapNotNull { raw ->
+                        val matched = DosageForm.entries.firstOrNull { it.serialName == raw }
+                        if (matched == null) {
+                            call.respond(
+                                status = HttpStatusCode.BadRequest,
+                                message = ErrorResponse(
+                                    code = "INVALID_DOSAGE_FORM",
+                                    message = "Unknown dosage_form: $raw",
+                                ),
+                            )
+                            return@handle
+                        }
+                        matched
+                    }
                 val therapeuticCategory = try {
                     call.request.queryParameters["therapeutic_category"]
                         ?.let { raw -> TherapeuticCategory.fromQueryOrThrow(raw = raw) }
@@ -288,9 +336,9 @@ fun Application.drugModule(scenarioManager: ScenarioManager) {
                             pageSize = pageSize,
                             query = DrugListQuery(
                                 atcPrefix = atcPrefix,
-                                regulatoryClassSerialName = regulatoryClass,
-                                routeOfAdministrationSerialName = route,
-                                dosageFormSerialName = dosageForm,
+                                regulatoryClasses = regulatoryClasses,
+                                routes = routes,
+                                dosageForms = dosageForms,
                                 therapeuticCategory = therapeuticCategory,
                                 keyword = keyword,
                                 keywordMatch = keywordMatch,
