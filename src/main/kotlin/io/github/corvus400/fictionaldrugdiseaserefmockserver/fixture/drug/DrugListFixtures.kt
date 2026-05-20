@@ -5,14 +5,10 @@ import io.github.corvus400.fictionaldrugdiseaserefmockserver.fixture.validation.
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.drug.Drug
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.drug.DrugListResponse
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.drug.DrugSummary
-import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.drug.enums.DosageForm
-import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.drug.enums.RegulatoryClass
-import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.drug.enums.RouteOfAdministration
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.drug.toSummary
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.search.DrugSearchService
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.search.DrugSortKey
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.search.SearchDefaults
-import kotlinx.serialization.serializer
 import kotlin.math.ceil
 
 /**
@@ -65,16 +61,12 @@ class DrugListFixtures(
      * `/drugs` ハンドラ (Phase 9-4a) と OpenAPI 例示 (`scenarios`) で共有される。
      *
      * `atcPrefix` を非 null で渡すと、pagination 前に `Drug.atcCode.startsWith(atcPrefix)` で
-     * 絞り込む (Phase 9-7a)。`regulatoryClassSerialName` を非 null で渡すと、
-     * `Drug.regulatoryClass` リストが指定された `@SerialName` 値
-     * (例: `RegulatoryClass.PRESCRIPTION_REQUIRED.serialName` = `prescription_required`) を
-     * 含むものに絞り込む (Phase 9-8a)。`routeOfAdministrationSerialName` を非 null で渡すと、
-     * `Drug.routeOfAdministration` の `@SerialName` 値が指定値
-     * (例: `RouteOfAdministration.ORAL.serialName` = `oral`) に一致するものに絞り込む
-     * (Phase 9-9a)。`dosageFormSerialName` を非 null で渡すと、
-     * `Drug.dosageForm` の `@SerialName` 値が指定値
-     * (例: `DosageForm.TABLET.serialName` = `tablet`) に一致するものに絞り込む
-     * (Phase 9-10a)。`DrugListQuery.therapeuticCategory` を非 null で渡すと、
+     * 絞り込む (Phase 9-7a)。`DrugListQuery.regulatoryClasses` を非空で渡すと、
+     * `Drug.regulatoryClass` リストが指定値のいずれかを含むものに絞り込む (OR 結合)。
+     * `DrugListQuery.routes` を非空で渡すと、`Drug.routeOfAdministration` が指定値の
+     * いずれかに一致するものに絞り込む (OR 結合)。`DrugListQuery.dosageForms` を非空で
+     * 渡すと、`Drug.dosageForm` が指定値のいずれかに一致するものに絞り込む (OR 結合)。
+     * `DrugListQuery.therapeuticCategory` を非 null で渡すと、
      * `DrugSummary.therapeuticCategoryName` が enum の `displayName` に完全一致するものに絞り込む。
      * `DrugListQuery.keyword` を非 null かつ非空白で渡すと、
      * `keywordMatch` (PARTIAL/PREFIX) と `keywordTarget` (GENERIC/BRAND/BOTH) に従って
@@ -144,37 +136,19 @@ class DrugListFixtures(
                 allDrugsById[summary.id]?.atcCode?.startsWith(prefix = atcPrefix) == true
             }
         }
-        val regulatoryClassSerialName = query.regulatoryClassSerialName
-        if (regulatoryClassSerialName != null) {
-            val matched = regulatoryClassBySerialName[regulatoryClassSerialName]
-            filtered = if (matched == null) {
-                emptyList()
-            } else {
-                filtered.filter { summary ->
-                    allDrugsById[summary.id]?.regulatoryClass?.contains(element = matched) == true
-                }
+        if (query.regulatoryClasses.isNotEmpty()) {
+            filtered = filtered.filter { summary ->
+                allDrugsById[summary.id]?.regulatoryClass?.any { it in query.regulatoryClasses } == true
             }
         }
-        val routeOfAdministrationSerialName = query.routeOfAdministrationSerialName
-        if (routeOfAdministrationSerialName != null) {
-            val matched = routeOfAdministrationBySerialName[routeOfAdministrationSerialName]
-            filtered = if (matched == null) {
-                emptyList()
-            } else {
-                filtered.filter { summary ->
-                    allDrugsById[summary.id]?.routeOfAdministration == matched
-                }
+        if (query.routes.isNotEmpty()) {
+            filtered = filtered.filter { summary ->
+                allDrugsById[summary.id]?.routeOfAdministration in query.routes
             }
         }
-        val dosageFormSerialName = query.dosageFormSerialName
-        if (dosageFormSerialName != null) {
-            val matched = dosageFormBySerialName[dosageFormSerialName]
-            filtered = if (matched == null) {
-                emptyList()
-            } else {
-                filtered.filter { summary ->
-                    allDrugsById[summary.id]?.dosageForm == matched
-                }
+        if (query.dosageForms.isNotEmpty()) {
+            filtered = filtered.filter { summary ->
+                allDrugsById[summary.id]?.dosageForm in query.dosageForms
             }
         }
         val therapeuticCategory = query.therapeuticCategory
@@ -221,50 +195,4 @@ class DrugListFixtures(
 
     override fun describeFixture(fixture: DrugListResponse): String =
         "items=${fixture.items.size} of ${fixture.totalCount}"
-
-    companion object {
-        /**
-         * `RegulatoryClass` の `@SerialName` 値 → enum 定数の索引。
-         *
-         * `/drugs?regulatory_class=<RegulatoryClass.PRESCRIPTION_REQUIRED.serialName>`
-         * (= `prescription_required`) のようにクエリで `@SerialName` 値が
-         * 渡される (Phase 9-8a)。`enumValues<RegulatoryClass>()` に対し
-         * `serializer().descriptor.getElementName(ordinal)` で `@SerialName` が
-         * 指定されていればその値、なければ enum 定数名を解決する。
-         */
-        private val regulatoryClassBySerialName: Map<String, RegulatoryClass> = run {
-            val descriptor = serializer<RegulatoryClass>().descriptor
-            enumValues<RegulatoryClass>().associateBy { value ->
-                descriptor.getElementName(value.ordinal)
-            }
-        }
-
-        /**
-         * `RouteOfAdministration` の `@SerialName` 値 → enum 定数の索引。
-         *
-         * `/drugs?route=<RouteOfAdministration.ORAL.serialName>` (= `oral`) のように
-         * クエリで `@SerialName` 値が渡される (Phase 9-9a)。
-         * 解決方法は `regulatoryClassBySerialName` と同様。
-         */
-        private val routeOfAdministrationBySerialName: Map<String, RouteOfAdministration> = run {
-            val descriptor = serializer<RouteOfAdministration>().descriptor
-            enumValues<RouteOfAdministration>().associateBy { value ->
-                descriptor.getElementName(value.ordinal)
-            }
-        }
-
-        /**
-         * `DosageForm` の `@SerialName` 値 → enum 定数の索引。
-         *
-         * `/drugs?dosage_form=<DosageForm.TABLET.serialName>` (= `tablet`) のように
-         * クエリで `@SerialName` 値が渡される (Phase 9-10a)。
-         * 解決方法は `regulatoryClassBySerialName` と同様。
-         */
-        private val dosageFormBySerialName: Map<String, DosageForm> = run {
-            val descriptor = serializer<DosageForm>().descriptor
-            enumValues<DosageForm>().associateBy { value ->
-                descriptor.getElementName(value.ordinal)
-            }
-        }
-    }
 }

@@ -1,6 +1,9 @@
 package io.github.corvus400.fictionaldrugdiseaserefmockserver.fixture.drug
 
+import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.drug.enums.DosageForm
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.drug.enums.PrecautionPopulationCategory
+import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.drug.enums.RegulatoryClass
+import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.drug.enums.RouteOfAdministration
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.drug.enums.TherapeuticCategory
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.search.DrugKeywordTarget
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.search.KeywordMatch
@@ -14,9 +17,9 @@ import io.github.corvus400.fictionaldrugdiseaserefmockserver.search.KeywordMatch
  */
 data class DrugListQuery(
     val atcPrefix: String? = null,
-    val regulatoryClassSerialName: String? = null,
-    val routeOfAdministrationSerialName: String? = null,
-    val dosageFormSerialName: String? = null,
+    val regulatoryClasses: List<RegulatoryClass> = emptyList(),
+    val routes: List<RouteOfAdministration> = emptyList(),
+    val dosageForms: List<DosageForm> = emptyList(),
     val therapeuticCategory: TherapeuticCategory? = null,
     val keyword: String? = null,
     val keywordMatch: KeywordMatch = KeywordMatch.PARTIAL,
