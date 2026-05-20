@@ -163,25 +163,41 @@ class DiseaseModuleFilterTest {
         }
 
     @Test
-    fun `GET diseases with legacy roman icd10_chapter=I returns total_count zero`() = testApplication {
+    fun `GET diseases with legacy roman icd10_chapter=I returns 400 Bad Request`() = testApplication {
         application { module() }
 
         val response = client.get(urlString = "/v1/diseases?icd10_chapter=I&page_size=100")
 
         assertEquals(
-            expected = EmptyEnvelopeSnapshot(status = HttpStatusCode.OK, totalCount = 0, itemsSize = 0),
-            actual = emptyEnvelopeSnapshot(response = response),
-            message = "legacy roman icd10_chapter=I query must return HTTP 200 with empty results",
+            expected = HttpStatusCode.BadRequest,
+            actual = response.status,
+            message = "legacy roman icd10_chapter=I query must be rejected explicitly",
         )
     }
 
     @Test
-    fun `GET diseases with invalid department returns zero results`() = testApplication {
+    fun `GET diseases with invalid department returns 400 Bad Request`() = testApplication {
         application { module() }
 
-        assertZeroResultsForInvalidFilter(
-            client = client,
-            url = "/v1/diseases?department=invalid&page_size=100",
+        val response = client.get(urlString = "/v1/diseases?department=invalid&page_size=100")
+
+        assertEquals(
+            expected = HttpStatusCode.BadRequest,
+            actual = response.status,
+            message = "invalid department must be rejected explicitly",
+        )
+    }
+
+    @Test
+    fun `GET diseases with invalid chronicity returns 400 Bad Request`() = testApplication {
+        application { module() }
+
+        val response = client.get(urlString = "/v1/diseases?chronicity=invalid&page_size=100")
+
+        assertEquals(
+            expected = HttpStatusCode.BadRequest,
+            actual = response.status,
+            message = "invalid chronicity must be rejected explicitly",
         )
     }
 

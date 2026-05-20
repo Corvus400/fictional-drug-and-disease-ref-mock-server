@@ -31,6 +31,7 @@ import io.github.smiley4.ktoropenapi.route
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.plugins.di.dependencies
 import io.ktor.server.response.respond
 import io.ktor.server.routing.routing
@@ -238,14 +239,9 @@ fun Application.diseaseModule(scenarioManager: ScenarioManager) {
                     call.request.queryParameters["page_size"]?.toIntOrNull()
                         ?: SearchDefaults.DEFAULT_PAGE_SIZE
                     ).coerceAtMost(maximumValue = SearchDefaults.MAX_PAGE_SIZE)
-                val chapterParam = call.request.queryParameters["icd10_chapter"]
-                    ?.takeIf { it.isNotEmpty() }
-                val chapterFilter = chapterParam?.let { Icd10Chapter.fromSerialName(serialName = it) }
-                val rejectChapterFilter = chapterParam != null && chapterFilter == null
-                val departmentParam = call.request.queryParameters["department"]
-                val departmentFilter = departmentParam?.let { MedicalDepartment.fromSerialName(key = it) }
-                val rejectDepartmentFilter = departmentParam != null && departmentFilter == null
-                val chronicityFilter = call.request.queryParameters["chronicity"]
+                val chapterFilters = call.resolveIcd10ChapterFilters() ?: return@handle
+                val departmentFilters = call.resolveDepartmentFilters() ?: return@handle
+                val chronicityFilters = call.resolveChronicityFilters() ?: return@handle
                 val infectiousParam = call.request.queryParameters["infectious"]
                 val infectiousFilter = infectiousParam?.toBooleanStrictOrNull()
                 val rejectInfectiousFilter = infectiousParam != null && infectiousFilter == null
@@ -304,15 +300,14 @@ fun Application.diseaseModule(scenarioManager: ScenarioManager) {
                         val diseasesByScenario = diseaseListFixtures.diseasesByScenario
                         val scenarioDiseases = diseasesByScenario[scenario]
                             ?: diseasesByScenario.values.first()
-                        val filtered = if (rejectDepartmentFilter || rejectInfectiousFilter) {
+                        val filtered = if (rejectInfectiousFilter) {
                             emptyList()
                         } else {
                             applyDiseaseListFilters(
                                 diseases = scenarioDiseases,
-                                chapterFilter = chapterFilter,
-                                rejectChapterFilter = rejectChapterFilter,
-                                departmentFilter = departmentFilter,
-                                chronicitySerialName = chronicityFilter,
+                                chapterFilters = chapterFilters,
+                                departmentFilters = departmentFilters,
+                                chronicityFilters = chronicityFilters,
                                 infectiousFilter = infectiousFilter,
                             )
                         }
@@ -349,39 +344,68 @@ fun Application.diseaseModule(scenarioManager: ScenarioManager) {
     }
 }
 
+private suspend fun ApplicationCall.resolveIcd10ChapterFilters(): List<Icd10Chapter>? =
+    request.queryParameters.getAll(name = "icd10_chapter").orEmpty().mapNotNull { raw ->
+        val matched = Icd10Chapter.fromSerialName(serialName = raw)
+        if (matched == null) {
+            respondInvalidFilter(code = "INVALID_ICD10_CHAPTER", filterName = "icd10_chapter", raw = raw)
+            return null
+        }
+        matched
+    }
+
+private suspend fun ApplicationCall.resolveDepartmentFilters(): List<MedicalDepartment>? =
+    request.queryParameters.getAll(name = "department").orEmpty().mapNotNull { raw ->
+        val matched = MedicalDepartment.fromSerialName(key = raw)
+        if (matched == null) {
+            respondInvalidFilter(code = "INVALID_DEPARTMENT", filterName = "department", raw = raw)
+            return null
+        }
+        matched
+    }
+
+private suspend fun ApplicationCall.resolveChronicityFilters(): List<Chronicity>? =
+    request.queryParameters.getAll(name = "chronicity").orEmpty().mapNotNull { raw ->
+        val matched = Chronicity.entries.firstOrNull { it.serialName == raw }
+        if (matched == null) {
+            respondInvalidFilter(code = "INVALID_CHRONICITY", filterName = "chronicity", raw = raw)
+            return null
+        }
+        matched
+    }
+
+private suspend fun ApplicationCall.respondInvalidFilter(code: String, filterName: String, raw: String) {
+    respond(
+        status = HttpStatusCode.BadRequest,
+        message = ErrorResponse(code = code, message = "Unknown $filterName: $raw"),
+    )
+}
+
 /**
  * `/diseases` のクエリ由来フィルタを `Disease` 全体に適用する (Phase 11-10b で
  * `DiseaseSummary` 版から差し替え)。
  *
- * `icd10_chapter` / `department` / `chronicity` / `infectious` を AND 合成する。引数の null は
- * 「このフィルタを適用しない」を表す。`rejectChapterFilter=true` は呼び出し元で `icd10_chapter`
- * クエリが提供されたが `Icd10Chapter.fromSerialName` で解決できなかった (旧ローマ数字など) ことを
- * 表し、その場合は即座に空リストを返す。`chronicitySerialName` は `Chronicity.serialName` と生文字列
- * 比較するため、未知キーは `null` ではなくヒット 0 件を返す。`infectiousFilter` は
- * `toBooleanStrictOrNull()` で parse するため `"true"`/`"false"` 以外は `null` に落ちて無視する。
+ * `icd10_chapter` / `department` / `chronicity` / `infectious` を AND 合成する。
+ * 各 List 引数は同一クエリキーの複数指定を OR 結合し、空リストならその軸の絞り込みを行わない。
  * Disease 全体を返すのは、後段で `DiseaseSearchService.applyKeyword` が `nameKana` / `nameEnglish` /
  * `synonyms` を参照するため。
  */
 private fun applyDiseaseListFilters(
     diseases: List<Disease>,
-    chapterFilter: Icd10Chapter?,
-    rejectChapterFilter: Boolean,
-    departmentFilter: MedicalDepartment?,
-    chronicitySerialName: String?,
+    chapterFilters: List<Icd10Chapter>,
+    departmentFilters: List<MedicalDepartment>,
+    chronicityFilters: List<Chronicity>,
     infectiousFilter: Boolean?,
 ): List<Disease> {
-    if (rejectChapterFilter) {
-        return emptyList()
-    }
     var result = diseases
-    if (chapterFilter != null) {
-        result = result.filter { it.icd10Chapter == chapterFilter }
+    if (chapterFilters.isNotEmpty()) {
+        result = result.filter { it.icd10Chapter in chapterFilters }
     }
-    if (departmentFilter != null) {
-        result = result.filter { disease -> disease.medicalDepartment.any { it == departmentFilter } }
+    if (departmentFilters.isNotEmpty()) {
+        result = result.filter { disease -> disease.medicalDepartment.any { it in departmentFilters } }
     }
-    if (chronicitySerialName != null) {
-        result = result.filter { it.chronicity.serialName == chronicitySerialName }
+    if (chronicityFilters.isNotEmpty()) {
+        result = result.filter { it.chronicity in chronicityFilters }
     }
     if (infectiousFilter != null) {
         result = result.filter { it.infectious == infectiousFilter }
