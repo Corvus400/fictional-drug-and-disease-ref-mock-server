@@ -20,30 +20,6 @@ echo "コンテナを停止・削除しています..."
 container stop "$CONTAINER_NAME" 2>/dev/null || true
 container delete "$CONTAINER_NAME" 2>/dev/null || true
 
-# コンテナ停止後にゾンビプロセスをチェック・クリーンアップ
-cleanup_zombie_processes() {
-    local process_count
-    process_count=$( (pgrep -f "container-runtime-linux" 2>/dev/null || true) | wc -l | tr -d ' ')
-
-    if [ "$process_count" -gt 1 ]; then
-        echo ""
-        echo "WARNING: container-runtime-linux のゾンビプロセスが検出されました (${process_count} 個)"
-        echo "クリーンアップしています..."
-
-        pkill -f "container-runtime-linux" 2>/dev/null || true
-        sleep 2
-
-        if pgrep -f "container-runtime-linux" > /dev/null 2>&1; then
-            pkill -9 -f "container-runtime-linux" 2>/dev/null || true
-        fi
-
-        echo "ゾンビプロセスをクリーンアップしました"
-    fi
-}
-
-# ゾンビプロセスのクリーンアップを実行
-cleanup_zombie_processes
-
 echo ""
 echo "=== 停止完了 ==="
 echo "コンテナ '$CONTAINER_NAME' を停止・削除しました"
