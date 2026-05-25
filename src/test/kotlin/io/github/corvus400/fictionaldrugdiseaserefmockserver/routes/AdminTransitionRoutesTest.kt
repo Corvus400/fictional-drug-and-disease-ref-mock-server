@@ -32,9 +32,9 @@ class AdminTransitionRoutesTest {
         }
 
         assertEquals(
-            expected = HttpStatusCode.BadRequest,
+            expected = HttpStatusCode.UnprocessableEntity,
             actual = response.status,
-            message = "empty transition chain must be rejected with 400",
+            message = "empty transition chain must be rejected with 422",
         )
     }
 

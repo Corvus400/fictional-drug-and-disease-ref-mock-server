@@ -2,6 +2,10 @@ package io.github.corvus400.fictionaldrugdiseaserefmockserver.routes
 
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.catalog.CatalogHtmlRenderer
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.catalog.EndpointRegistry
+import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.common.DomainError
+import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.common.DomainException
+import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.common.FieldViolation
+import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.common.ProblemDetails
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.plugins.ApiTag
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.scenario.ScenarioManager
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.scenario.ScenarioOverride
@@ -69,10 +73,16 @@ fun Application.adminRoutes(
                     code(HttpStatusCode.OK) {
                         description = "設定成功"
                     }
+                    code(HttpStatusCode.UnprocessableEntity) {
+                        description = "リクエストが不正"
+                        body<ProblemDetails> {
+                            mediaTypes(ContentType("application", "problem+json"))
+                        }
+                    }
                 }
             }) {
                 val name = call.parameters["name"]
-                    ?: return@post call.respond(HttpStatusCode.BadRequest)
+                    ?: validation(field = "name", reason = "name path parameter is required")
                 val override = call.receive<ScenarioOverride>()
                 scenarioManager.setOverride(name, override)
                 call.respond(HttpStatusCode.OK, mapOf("success" to true))
@@ -95,16 +105,19 @@ fun Application.adminRoutes(
                     code(HttpStatusCode.OK) {
                         description = "設定成功"
                     }
+                    code(HttpStatusCode.UnprocessableEntity) {
+                        description = "リクエストが不正"
+                        body<ProblemDetails> {
+                            mediaTypes(ContentType("application", "problem+json"))
+                        }
+                    }
                 }
             }) {
                 val name = call.parameters["name"]
-                    ?: return@post call.respond(HttpStatusCode.BadRequest)
+                    ?: validation(field = "name", reason = "name path parameter is required")
                 val request = call.receive<TransitionChainRequest>()
                 if (request.scenarios.isEmpty()) {
-                    return@post call.respond(
-                        HttpStatusCode.BadRequest,
-                        mapOf("error" to "scenarios must not be empty"),
-                    )
+                    validation(field = "scenarios", reason = "must not be empty")
                 }
                 scenarioManager.setTransitionChain(
                     name = name,
@@ -126,6 +139,12 @@ fun Application.adminRoutes(
                 response {
                     code(HttpStatusCode.OK) {
                         description = "設定成功"
+                    }
+                    code(HttpStatusCode.UnprocessableEntity) {
+                        description = "リクエストが不正"
+                        body<ProblemDetails> {
+                            mediaTypes(ContentType("application", "problem+json"))
+                        }
                     }
                 }
             }) {
@@ -185,6 +204,9 @@ fun Application.adminRoutes(
         }
     }
 }
+
+private fun validation(field: String, reason: String): Nothing =
+    throw DomainException(DomainError.Validation(listOf(FieldViolation(field = field, reason = reason))))
 
 /**
  * Admin APIリクエストDTO。call.receive<T>()でデシリアライズされる。

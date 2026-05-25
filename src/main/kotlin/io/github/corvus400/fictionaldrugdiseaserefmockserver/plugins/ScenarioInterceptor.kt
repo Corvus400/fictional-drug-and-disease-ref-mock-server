@@ -3,6 +3,7 @@ package io.github.corvus400.fictionaldrugdiseaserefmockserver.plugins
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.config.Disclaimer
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.scenario.ScenarioManager
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.createApplicationPlugin
@@ -31,6 +32,7 @@ data class ResolvedScenarioWithFixture<T>(
  * X-Mock-Scenarioヘッダーで指定されたシナリオを格納するためのAttributeKey
  */
 val ScenarioHeaderKey = AttributeKey<String>("ScenarioHeader")
+val ProblemResponseKey = AttributeKey<Boolean>("ProblemResponse")
 
 /**
  * X-Mock-Scenarioヘッダーを解析するプラグイン
@@ -42,8 +44,15 @@ val ScenarioInterceptorPlugin = createApplicationPlugin(name = "ScenarioIntercep
             call.attributes.put(ScenarioHeaderKey, scenarioHeader)
         }
     }
-    onCallRespond { call, _ ->
-        call.appendDisclaimerHeaders()
+    onCallRespond { call, body ->
+        val responseStatus = (body as? HttpStatusCode)
+            ?: (body as? OutgoingContent)?.status
+            ?: call.response.status()
+        if (call.attributes.getOrNull(ProblemResponseKey) != true &&
+            (responseStatus == null || responseStatus.value < 400)
+        ) {
+            call.appendDisclaimerHeaders()
+        }
     }
 }
 

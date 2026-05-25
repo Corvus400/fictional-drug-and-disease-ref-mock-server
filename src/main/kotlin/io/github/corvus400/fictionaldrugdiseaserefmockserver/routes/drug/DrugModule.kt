@@ -8,7 +8,9 @@ import io.github.corvus400.fictionaldrugdiseaserefmockserver.catalog.toEntry
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.fixture.drug.DrugDetailFixtures
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.fixture.drug.DrugListFixtures
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.fixture.drug.DrugListQuery
-import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.common.ErrorResponse
+import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.common.DomainError
+import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.common.DomainException
+import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.common.FieldViolation
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.drug.Drug
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.drug.enums.DosageForm
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.drug.enums.PrecautionPopulationCategory
@@ -28,10 +30,8 @@ import io.github.corvus400.fictionaldrugdiseaserefmockserver.search.SearchDefaul
 import io.github.smiley4.ktoropenapi.get
 import io.github.smiley4.ktoropenapi.route
 import io.ktor.http.HttpMethod
-import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.plugins.di.dependencies
-import io.ktor.server.response.respond
 import io.ktor.server.routing.routing
 
 private val drugDetailMetadata = EndpointMetadata(
@@ -91,19 +91,11 @@ fun Application.drugModule(scenarioManager: ScenarioManager) {
         }) {
             val id = call.parameters["id"]
             if (id == null) {
-                call.respond(
-                    status = HttpStatusCode.BadRequest,
-                    message = ErrorResponse(code = "BAD_REQUEST", message = "id path parameter is required"),
-                )
-                return@get
+                validation(field = "id", reason = "id path parameter is required")
             }
             val drug = drugDetailFixtures.findById(id = id)
             if (drug == null) {
-                call.respond(
-                    status = HttpStatusCode.NotFound,
-                    message = ErrorResponse(code = "NOT_FOUND", message = "Drug not found: $id"),
-                )
-                return@get
+                notFound(resource = "Drug", id = id)
             }
             val resolved = call.resolveScenarioWithOverride(
                 scenarioManager = scenarioManager,
@@ -111,12 +103,8 @@ fun Application.drugModule(scenarioManager: ScenarioManager) {
                 default = "default",
                 fixtureProvider = { _ -> drug },
             )
-            if (resolved.status == HttpStatusCode.NotFound) {
-                call.respond(
-                    status = HttpStatusCode.NotFound,
-                    message = ErrorResponse(code = "NOT_FOUND", message = "Drug not found: $id"),
-                )
-                return@get
+            if (resolved.status.value == 404) {
+                notFound(resource = "Drug", id = id)
             }
             call.respondWithScenario(resolved = resolved)
         }
@@ -174,8 +162,8 @@ fun Application.drugModule(scenarioManager: ScenarioManager) {
                                 description = "薬効カテゴリ (`TherapeuticCategory` の enum 名 " +
                                     "(例: `${TherapeuticCategory.ALIMENTARY_METABOLISM.name}` / " +
                                     "`${TherapeuticCategory.NERVOUS_SYSTEM.name}`))。" +
-                                    "未知の値は HTTP 400 + " +
-                                    "`ErrorResponse(code=\"INVALID_THERAPEUTIC_CATEGORY\")` を返す。"
+                                    "未知の値は HTTP 422 + problem+json (`errors[].field=therapeutic_category`) " +
+                                    "を返す。"
                                 required = false
                             }
                             queryParameter<String>("keyword") {
@@ -213,8 +201,8 @@ fun Application.drugModule(scenarioManager: ScenarioManager) {
                                     "(例: `${PrecautionPopulationCategory.PREGNANT.name}` / " +
                                     "`${PrecautionPopulationCategory.GERIATRIC.name}`))。" +
                                     "複数指定時 (`?precaution_category=A&precaution_category=B`) は OR 結合、" +
-                                    "他フィルタとは AND 結合。未知の値は HTTP 400 + " +
-                                    "`ErrorResponse(code=\"INVALID_PRECAUTION_CATEGORY\")` を返す。"
+                                    "他フィルタとは AND 結合。未知の値は HTTP 422 + problem+json " +
+                                    "(`errors[].field=precaution_category`) を返す。"
                                 required = false
                             }
                         }
@@ -235,14 +223,7 @@ fun Application.drugModule(scenarioManager: ScenarioManager) {
                     .mapNotNull { raw ->
                         val matched = RegulatoryClass.entries.firstOrNull { it.serialName == raw }
                         if (matched == null) {
-                            call.respond(
-                                status = HttpStatusCode.BadRequest,
-                                message = ErrorResponse(
-                                    code = "INVALID_REGULATORY_CLASS",
-                                    message = "Unknown regulatory_class: $raw",
-                                ),
-                            )
-                            return@handle
+                            validation(field = "regulatory_class", reason = "Unknown regulatory_class: $raw")
                         }
                         matched
                     }
@@ -252,14 +233,7 @@ fun Application.drugModule(scenarioManager: ScenarioManager) {
                     .mapNotNull { raw ->
                         val matched = RouteOfAdministration.entries.firstOrNull { it.serialName == raw }
                         if (matched == null) {
-                            call.respond(
-                                status = HttpStatusCode.BadRequest,
-                                message = ErrorResponse(
-                                    code = "INVALID_ROUTE",
-                                    message = "Unknown route: $raw",
-                                ),
-                            )
-                            return@handle
+                            validation(field = "route", reason = "Unknown route: $raw")
                         }
                         matched
                     }
@@ -269,14 +243,7 @@ fun Application.drugModule(scenarioManager: ScenarioManager) {
                     .mapNotNull { raw ->
                         val matched = DosageForm.entries.firstOrNull { it.serialName == raw }
                         if (matched == null) {
-                            call.respond(
-                                status = HttpStatusCode.BadRequest,
-                                message = ErrorResponse(
-                                    code = "INVALID_DOSAGE_FORM",
-                                    message = "Unknown dosage_form: $raw",
-                                ),
-                            )
-                            return@handle
+                            validation(field = "dosage_form", reason = "Unknown dosage_form: $raw")
                         }
                         matched
                     }
@@ -284,14 +251,7 @@ fun Application.drugModule(scenarioManager: ScenarioManager) {
                     call.request.queryParameters["therapeutic_category"]
                         ?.let { raw -> TherapeuticCategory.fromQueryOrThrow(raw = raw) }
                 } catch (e: IllegalArgumentException) {
-                    call.respond(
-                        status = HttpStatusCode.BadRequest,
-                        message = ErrorResponse(
-                            code = "INVALID_THERAPEUTIC_CATEGORY",
-                            message = e.message.orEmpty(),
-                        ),
-                    )
-                    return@handle
+                    validation(field = "therapeutic_category", reason = e.message.orEmpty())
                 }
                 val keyword = call.request.queryParameters["keyword"]
                 val keywordMatch = KeywordMatch.fromQuery(
@@ -307,23 +267,12 @@ fun Application.drugModule(scenarioManager: ScenarioManager) {
                         .orEmpty()
                         .map { raw -> PrecautionPopulationCategory.fromQueryOrThrow(raw = raw) }
                 } catch (e: IllegalArgumentException) {
-                    call.respond(
-                        status = HttpStatusCode.BadRequest,
-                        message = ErrorResponse(
-                            code = "INVALID_PRECAUTION_CATEGORY",
-                            message = e.message.orEmpty(),
-                        ),
-                    )
-                    return@handle
+                    validation(field = "precaution_category", reason = e.message.orEmpty())
                 }
                 val sortKey = try {
                     DrugSortKey.fromQuery(raw = call.request.queryParameters["sort"])
                 } catch (e: IllegalArgumentException) {
-                    call.respond(
-                        status = HttpStatusCode.BadRequest,
-                        message = ErrorResponse(code = "INVALID_SORT_KEY", message = e.message.orEmpty()),
-                    )
-                    return@handle
+                    validation(field = "sort", reason = e.message.orEmpty())
                 }
                 val resolved = call.resolveScenarioWithOverride(
                     scenarioManager = scenarioManager,
@@ -355,3 +304,9 @@ fun Application.drugModule(scenarioManager: ScenarioManager) {
         }
     }
 }
+
+private fun notFound(resource: String, id: String): Nothing =
+    throw DomainException(DomainError.NotFound(resource = resource, id = id))
+
+private fun validation(field: String, reason: String): Nothing =
+    throw DomainException(DomainError.Validation(listOf(FieldViolation(field = field, reason = reason))))

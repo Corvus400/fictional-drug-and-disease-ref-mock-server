@@ -43,8 +43,8 @@ enum class ExamCategory {
         /**
          * `/diseases?exam_category=...` クエリ値 ([raw]) を enum 定数名 (例: `IMAGING`) として解決する。
          *
-         * 未知の値は [IllegalArgumentException] を投げ、Route 層で 400 + `INVALID_EXAM_CATEGORY`
-         * の `ErrorResponse` に変換される。`runCatching {} .getOrNull()` 等での握りつぶし禁止
+         * 未知の値は [IllegalArgumentException] を投げ、Route 層で 422 + problem+json (`errors[].field=exam_category`)
+         * に変換される。`runCatching {} .getOrNull()` 等での握りつぶし禁止
          * (基本方針 10: エラー可視性)。
          */
         fun fromQueryOrThrow(raw: String): ExamCategory =

@@ -7,7 +7,9 @@ import io.github.corvus400.fictionaldrugdiseaserefmockserver.catalog.ScenarioMet
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.catalog.toEntry
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.fixture.disease.DiseaseDetailFixtures
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.fixture.disease.DiseaseListFixtures
-import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.common.ErrorResponse
+import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.common.DomainError
+import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.common.DomainException
+import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.common.FieldViolation
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.disease.Disease
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.disease.enums.Chronicity
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.disease.enums.ExamCategory
@@ -29,11 +31,9 @@ import io.github.corvus400.fictionaldrugdiseaserefmockserver.search.SearchDefaul
 import io.github.smiley4.ktoropenapi.get
 import io.github.smiley4.ktoropenapi.route
 import io.ktor.http.HttpMethod
-import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.plugins.di.dependencies
-import io.ktor.server.response.respond
 import io.ktor.server.routing.routing
 
 private val diseaseDetailMetadata = EndpointMetadata(
@@ -95,19 +95,11 @@ fun Application.diseaseModule(scenarioManager: ScenarioManager) {
         }) {
             val id = call.parameters["id"]
             if (id == null) {
-                call.respond(
-                    status = HttpStatusCode.BadRequest,
-                    message = ErrorResponse(code = "BAD_REQUEST", message = "id path parameter is required"),
-                )
-                return@get
+                validation(field = "id", reason = "id path parameter is required")
             }
             val disease = diseaseDetailFixtures.findById(id = id)
             if (disease == null) {
-                call.respond(
-                    status = HttpStatusCode.NotFound,
-                    message = ErrorResponse(code = "NOT_FOUND", message = "Disease not found: $id"),
-                )
-                return@get
+                notFound(resource = "Disease", id = id)
             }
             val resolved = call.resolveScenarioWithOverride(
                 scenarioManager = scenarioManager,
@@ -115,12 +107,8 @@ fun Application.diseaseModule(scenarioManager: ScenarioManager) {
                 default = "default",
                 fixtureProvider = { _ -> disease },
             )
-            if (resolved.status == HttpStatusCode.NotFound) {
-                call.respond(
-                    status = HttpStatusCode.NotFound,
-                    message = ErrorResponse(code = "NOT_FOUND", message = "Disease not found: $id"),
-                )
-                return@get
+            if (resolved.status.value == 404) {
+                notFound(resource = "Disease", id = id)
             }
             call.respondWithScenario(resolved = resolved)
         }
@@ -198,7 +186,7 @@ fun Application.diseaseModule(scenarioManager: ScenarioManager) {
                             queryParameter<String>("sort") {
                                 description = "並び替えキー。未指定は `-revised_at` (改訂日降順)、" +
                                     "`name_kana` (読み仮名昇順) / `icd10_chapter` (ICD-10 章昇順) を許容。" +
-                                    "未対応キーは 400 BadRequest。"
+                                    "未対応キーは HTTP 422 + problem+json (`errors[].field=sort`)。"
                                 required = false
                             }
                             queryParameter<String>("symptom_keyword") {
@@ -208,14 +196,14 @@ fun Application.diseaseModule(scenarioManager: ScenarioManager) {
                             }
                             queryParameter<String>("onset_pattern") {
                                 description = "発症パターン (`OnsetPattern` の enum 名、例: `${OnsetPattern.ACUTE.name}`)。" +
-                                    "複数指定時は OR 結合、他フィルタとは AND 結合。未知の値は HTTP 400 + " +
-                                    "`ErrorResponse(code=\"INVALID_ONSET_PATTERN\")` を返す。"
+                                    "複数指定時は OR 結合、他フィルタとは AND 結合。未知の値は HTTP 422 + " +
+                                    "problem+json (`errors[].field=onset_pattern`) を返す。"
                                 required = false
                             }
                             queryParameter<String>("exam_category") {
                                 description = "検査カテゴリ (`ExamCategory` の enum 名、例: `${ExamCategory.IMAGING.name}`)。" +
-                                    "複数指定時は OR 結合、他フィルタとは AND 結合。未知の値は HTTP 400 + " +
-                                    "`ErrorResponse(code=\"INVALID_EXAM_CATEGORY\")` を返す。"
+                                    "複数指定時は OR 結合、他フィルタとは AND 結合。未知の値は HTTP 422 + " +
+                                    "problem+json (`errors[].field=exam_category`) を返す。"
                                 required = false
                             }
                             queryParameter<String>("has_pharmacological_treatment") {
@@ -239,9 +227,9 @@ fun Application.diseaseModule(scenarioManager: ScenarioManager) {
                     call.request.queryParameters["page_size"]?.toIntOrNull()
                         ?: SearchDefaults.DEFAULT_PAGE_SIZE
                     ).coerceAtMost(maximumValue = SearchDefaults.MAX_PAGE_SIZE)
-                val chapterFilters = call.resolveIcd10ChapterFilters() ?: return@handle
-                val departmentFilters = call.resolveDepartmentFilters() ?: return@handle
-                val chronicityFilters = call.resolveChronicityFilters() ?: return@handle
+                val chapterFilters = call.resolveIcd10ChapterFilters()
+                val departmentFilters = call.resolveDepartmentFilters()
+                val chronicityFilters = call.resolveChronicityFilters()
                 val infectiousParam = call.request.queryParameters["infectious"]
                 val infectiousFilter = infectiousParam?.toBooleanStrictOrNull()
                 val rejectInfectiousFilter = infectiousParam != null && infectiousFilter == null
@@ -253,11 +241,7 @@ fun Application.diseaseModule(scenarioManager: ScenarioManager) {
                         .orEmpty()
                         .map { raw -> OnsetPattern.fromQueryOrThrow(raw = raw) }
                 } catch (e: IllegalArgumentException) {
-                    call.respond(
-                        status = HttpStatusCode.BadRequest,
-                        message = ErrorResponse(code = "INVALID_ONSET_PATTERN", message = e.message.orEmpty()),
-                    )
-                    return@handle
+                    validation(field = "onset_pattern", reason = e.message.orEmpty())
                 }
                 val examCategories = try {
                     call.request.queryParameters
@@ -265,11 +249,7 @@ fun Application.diseaseModule(scenarioManager: ScenarioManager) {
                         .orEmpty()
                         .map { raw -> ExamCategory.fromQueryOrThrow(raw = raw) }
                 } catch (e: IllegalArgumentException) {
-                    call.respond(
-                        status = HttpStatusCode.BadRequest,
-                        message = ErrorResponse(code = "INVALID_EXAM_CATEGORY", message = e.message.orEmpty()),
-                    )
-                    return@handle
+                    validation(field = "exam_category", reason = e.message.orEmpty())
                 }
                 val hasPharmacologicalTreatmentParam = call.request.queryParameters["has_pharmacological_treatment"]
                 val hasPharmacologicalTreatment = hasPharmacologicalTreatmentParam?.toBooleanStrictOrNull()
@@ -286,11 +266,7 @@ fun Application.diseaseModule(scenarioManager: ScenarioManager) {
                 val sortKey = try {
                     DiseaseSortKey.fromQuery(raw = sortRaw)
                 } catch (_: IllegalArgumentException) {
-                    call.respond(
-                        status = HttpStatusCode.BadRequest,
-                        message = ErrorResponse(code = "INVALID_SORT_KEY", message = "Unknown sort key: $sortRaw"),
-                    )
-                    return@handle
+                    validation(field = "sort", reason = "Unknown sort key: $sortRaw")
                 }
                 val resolved = call.resolveScenarioWithOverride(
                     scenarioManager = scenarioManager,
@@ -344,42 +320,29 @@ fun Application.diseaseModule(scenarioManager: ScenarioManager) {
     }
 }
 
-private suspend fun ApplicationCall.resolveIcd10ChapterFilters(): List<Icd10Chapter>? =
-    request.queryParameters.getAll(name = "icd10_chapter").orEmpty().mapNotNull { raw ->
-        val matched = Icd10Chapter.fromSerialName(serialName = raw)
-        if (matched == null) {
-            respondInvalidFilter(code = "INVALID_ICD10_CHAPTER", filterName = "icd10_chapter", raw = raw)
-            return null
-        }
-        matched
+private fun ApplicationCall.resolveIcd10ChapterFilters(): List<Icd10Chapter> =
+    request.queryParameters.getAll(name = "icd10_chapter").orEmpty().map { raw ->
+        Icd10Chapter.fromSerialName(serialName = raw)
+            ?: validation(field = "icd10_chapter", reason = "Unknown icd10_chapter: $raw")
     }
 
-private suspend fun ApplicationCall.resolveDepartmentFilters(): List<MedicalDepartment>? =
-    request.queryParameters.getAll(name = "department").orEmpty().mapNotNull { raw ->
-        val matched = MedicalDepartment.fromSerialName(key = raw)
-        if (matched == null) {
-            respondInvalidFilter(code = "INVALID_DEPARTMENT", filterName = "department", raw = raw)
-            return null
-        }
-        matched
+private fun ApplicationCall.resolveDepartmentFilters(): List<MedicalDepartment> =
+    request.queryParameters.getAll(name = "department").orEmpty().map { raw ->
+        MedicalDepartment.fromSerialName(key = raw)
+            ?: validation(field = "department", reason = "Unknown department: $raw")
     }
 
-private suspend fun ApplicationCall.resolveChronicityFilters(): List<Chronicity>? =
-    request.queryParameters.getAll(name = "chronicity").orEmpty().mapNotNull { raw ->
-        val matched = Chronicity.entries.firstOrNull { it.serialName == raw }
-        if (matched == null) {
-            respondInvalidFilter(code = "INVALID_CHRONICITY", filterName = "chronicity", raw = raw)
-            return null
-        }
-        matched
+private fun ApplicationCall.resolveChronicityFilters(): List<Chronicity> =
+    request.queryParameters.getAll(name = "chronicity").orEmpty().map { raw ->
+        Chronicity.entries.firstOrNull { it.serialName == raw }
+            ?: validation(field = "chronicity", reason = "Unknown chronicity: $raw")
     }
 
-private suspend fun ApplicationCall.respondInvalidFilter(code: String, filterName: String, raw: String) {
-    respond(
-        status = HttpStatusCode.BadRequest,
-        message = ErrorResponse(code = code, message = "Unknown $filterName: $raw"),
-    )
-}
+private fun notFound(resource: String, id: String): Nothing =
+    throw DomainException(DomainError.NotFound(resource = resource, id = id))
+
+private fun validation(field: String, reason: String): Nothing =
+    throw DomainException(DomainError.Validation(listOf(FieldViolation(field = field, reason = reason))))
 
 /**
  * `/diseases` のクエリ由来フィルタを `Disease` 全体に適用する (Phase 11-10b で

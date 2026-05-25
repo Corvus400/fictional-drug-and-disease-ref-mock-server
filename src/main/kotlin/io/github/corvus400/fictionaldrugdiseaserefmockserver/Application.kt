@@ -44,8 +44,8 @@ fun Application.module() {
     configureSerialization()
     configureLogging()
     environment.log.warn(Disclaimer.FULL_JA_EN)
-    configureStatusPages()
     configureScenarioInterceptor()
+    configureStatusPages()
     configureOpenAPI()
 
     // Routing（DIから取得）

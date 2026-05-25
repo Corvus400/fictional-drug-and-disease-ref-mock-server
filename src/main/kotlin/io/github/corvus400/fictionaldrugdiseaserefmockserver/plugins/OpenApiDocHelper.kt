@@ -2,7 +2,9 @@ package io.github.corvus400.fictionaldrugdiseaserefmockserver.plugins
 
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.catalog.EndpointMetadata
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.fixture.FixtureProvider
+import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.common.ProblemDetails
 import io.github.smiley4.ktoropenapi.config.RouteConfig
+import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 
 /**
@@ -89,6 +91,9 @@ inline fun <reified T : Any> RouteConfig.documentIdDetailEndpoint(
         }
         code(HttpStatusCode.NotFound) {
             description = "指定 id が存在しない"
+            body<ProblemDetails> {
+                mediaTypes(ContentType("application", "problem+json"))
+            }
         }
     }
 }

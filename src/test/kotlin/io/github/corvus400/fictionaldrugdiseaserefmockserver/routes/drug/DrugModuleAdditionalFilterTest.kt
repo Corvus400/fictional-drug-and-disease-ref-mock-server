@@ -182,28 +182,28 @@ class DrugModuleAdditionalFilterTest {
         }
 
     @Test
-    fun `GET drugs with precaution_category=INVALID returns HTTP 400 and INVALID_PRECAUTION_CATEGORY error`() =
+    fun `GET drugs with precaution_category=INVALID returns HTTP 422 validation problem`() =
         testApplication {
             application { module() }
 
             val response = client.get("/v1/drugs?precaution_category=INVALID")
 
             val body = json.parseToJsonElement(string = response.bodyAsText()).jsonObject
-            val code = body["code"]?.jsonPrimitive?.content
-            val message = body["message"]?.jsonPrimitive?.content
+            val field = body["errors"]?.jsonArray?.single()?.jsonObject?.get("field")?.jsonPrimitive?.content
+            val message = body["errors"]?.jsonArray?.single()?.jsonObject?.get("reason")?.jsonPrimitive?.content
 
             assertEquals(
                 expected = ErrorSnapshot(
-                    status = HttpStatusCode.BadRequest,
-                    code = "INVALID_PRECAUTION_CATEGORY",
+                    status = HttpStatusCode.UnprocessableEntity,
+                    field = "precaution_category",
                     messageMentionsInvalid = true,
                 ),
                 actual = ErrorSnapshot(
                     status = response.status,
-                    code = code,
+                    field = field,
                     messageMentionsInvalid = message?.contains("INVALID") == true,
                 ),
-                message = "ErrorResponse must describe the rejected raw value: $message",
+                message = "problem+json must describe the rejected raw value: $message",
             )
         }
 
@@ -252,7 +252,7 @@ class DrugModuleAdditionalFilterTest {
      * `empty` シナリオ (0 件入力) × `precaution_category` で 200 OK + 空 envelope を返すこと。
      * Issue #147 本文 Red ケース 2 — 本文記載の `PREGNANCY` は `PrecautionPopulationCategory` enum 名 として
      * 存在しないため、有効な enum 名 `PREGNANT` でリクエストする (`PREGNANCY` を送ると別仕様に従い
-     * HTTP 400 + `INVALID_PRECAUTION_CATEGORY` が返り、Issue 期待の HTTP 200 と矛盾する)。
+     * HTTP 422 + problem+json validation が返り、Issue 期待の HTTP 200 と矛盾する)。
      */
     @Test
     fun `GET drugs under empty scenario with precaution_category=PREGNANT returns HTTP 200 + items size=0`() =
@@ -296,7 +296,7 @@ class DrugModuleAdditionalFilterTest {
 
     private data class ErrorSnapshot(
         val status: HttpStatusCode,
-        val code: String?,
+        val field: String?,
         val messageMentionsInvalid: Boolean,
     )
 

@@ -128,12 +128,12 @@ class DosageFormImageRoutesTest {
     }
 
     @Test
-    fun `GET dosage form image with invalid size returns 400`() = testApplication {
+    fun `GET dosage form image with invalid size returns 422`() = testApplication {
         application { module() }
 
         val response = client.get("/v1/images/dosage-forms/tablet?size=invalid")
 
-        assertEquals(HttpStatusCode.BadRequest, response.status)
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
     }
 
     @Test
