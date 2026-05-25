@@ -88,39 +88,6 @@ if ! container system status &> /dev/null; then
     sleep 2
 fi
 
-# container-runtime-linux プロセスの重複チェックとクリーンアップ
-check_and_cleanup_duplicate_processes() {
-    local process_count
-    process_count=$( (pgrep -f "container-runtime-linux" 2>/dev/null || true) | wc -l | tr -d ' ')
-
-    if [ "$process_count" -gt 1 ]; then
-        echo ""
-        echo "WARNING: container-runtime-linux プロセスが ${process_count} 個検出されました"
-        echo "ゾンビプロセスを自動クリーンアップしています..."
-        echo ""
-
-        # プロセス停止
-        pkill -f "container-runtime-linux" 2>/dev/null || true
-        sleep 2
-
-        # 残存プロセスの強制終了
-        if pgrep -f "container-runtime-linux" > /dev/null 2>&1; then
-            echo "強制終了を実行しています..."
-            pkill -9 -f "container-runtime-linux" 2>/dev/null || true
-            sleep 1
-        fi
-
-        echo "クリーンアップ完了"
-        echo ""
-        echo "システムサービスを再起動しています..."
-        container system start
-        sleep 2
-    fi
-}
-
-# 重複プロセスのチェックとクリーンアップを実行
-check_and_cleanup_duplicate_processes
-
 # 既存コンテナの停止・削除（実行中/停止済み問わず常にクリーンアップ）
 container stop "$CONTAINER_NAME" 2>/dev/null || true
 container delete "$CONTAINER_NAME" 2>/dev/null || true
