@@ -120,28 +120,28 @@ class DrugModuleDetailTest {
         }
 
     @Test
-    fun `GET drugs drug_9999 unknown id returns 404 with ErrorResponse code NOT_FOUND`() = testApplication {
+    fun `GET drugs drug_9999 unknown id returns 404 with problem+json not-found`() = testApplication {
         application { module() }
 
         val response = client.get("/v1/drugs/drug_9999")
 
         val body = json.parseToJsonElement(string = response.bodyAsText()).jsonObject
         assertEquals(
-            expected = ErrorResponseSnapshot(
+            expected = ProblemSnapshot(
                 status = HttpStatusCode.NotFound,
-                code = "NOT_FOUND",
-                message = "Drug not found: drug_9999",
+                title = "Resource not found",
+                detail = "Drug not found: drug_9999",
             ),
-            actual = ErrorResponseSnapshot(
+            actual = ProblemSnapshot(
                 status = response.status,
-                code = body["code"]?.jsonPrimitive?.content,
-                message = body["message"]?.jsonPrimitive?.content,
+                title = body["title"]?.jsonPrimitive?.content,
+                detail = body["detail"]?.jsonPrimitive?.content,
             ),
         )
     }
 
     @Test
-    fun `POST admin configs drugDetail status_code 404 swaps GET drugs drug_0001 body to ErrorResponse NOT_FOUND`() =
+    fun `POST admin configs drugDetail status_code 404 swaps GET drugs drug_0001 body to problem+json not-found`() =
         testApplication {
             application { module() }
 
@@ -154,17 +154,17 @@ class DrugModuleDetailTest {
 
             val body = json.parseToJsonElement(string = response.bodyAsText()).jsonObject
             assertEquals(
-                expected = ErrorResponseSnapshot(
+                expected = ProblemSnapshot(
                     configStatus = HttpStatusCode.OK,
                     status = HttpStatusCode.NotFound,
-                    code = "NOT_FOUND",
-                    message = "Drug not found: drug_0001",
+                    title = "Resource not found",
+                    detail = "Drug not found: drug_0001",
                 ),
-                actual = ErrorResponseSnapshot(
+                actual = ProblemSnapshot(
                     configStatus = configureResponse.status,
                     status = response.status,
-                    code = body["code"]?.jsonPrimitive?.content,
-                    message = body["message"]?.jsonPrimitive?.content,
+                    title = body["title"]?.jsonPrimitive?.content,
+                    detail = body["detail"]?.jsonPrimitive?.content,
                 ),
             )
         }
@@ -180,11 +180,11 @@ class DrugModuleDetailTest {
         val fieldCount: Int,
     )
 
-    private data class ErrorResponseSnapshot(
+    private data class ProblemSnapshot(
         val configStatus: HttpStatusCode? = null,
         val status: HttpStatusCode,
-        val code: String?,
-        val message: String?,
+        val title: String?,
+        val detail: String?,
     )
 
     private data class DetailDelaySnapshot(

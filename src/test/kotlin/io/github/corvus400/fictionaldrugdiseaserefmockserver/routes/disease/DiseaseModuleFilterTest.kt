@@ -163,39 +163,39 @@ class DiseaseModuleFilterTest {
         }
 
     @Test
-    fun `GET diseases with legacy roman icd10_chapter=I returns 400 Bad Request`() = testApplication {
+    fun `GET diseases with legacy roman icd10_chapter=I returns 422 Unprocessable Entity`() = testApplication {
         application { module() }
 
         val response = client.get(urlString = "/v1/diseases?icd10_chapter=I&page_size=100")
 
         assertEquals(
-            expected = HttpStatusCode.BadRequest,
+            expected = HttpStatusCode.UnprocessableEntity,
             actual = response.status,
             message = "legacy roman icd10_chapter=I query must be rejected explicitly",
         )
     }
 
     @Test
-    fun `GET diseases with invalid department returns 400 Bad Request`() = testApplication {
+    fun `GET diseases with invalid department returns 422 Unprocessable Entity`() = testApplication {
         application { module() }
 
         val response = client.get(urlString = "/v1/diseases?department=invalid&page_size=100")
 
         assertEquals(
-            expected = HttpStatusCode.BadRequest,
+            expected = HttpStatusCode.UnprocessableEntity,
             actual = response.status,
             message = "invalid department must be rejected explicitly",
         )
     }
 
     @Test
-    fun `GET diseases with invalid chronicity returns 400 Bad Request`() = testApplication {
+    fun `GET diseases with invalid chronicity returns 422 Unprocessable Entity`() = testApplication {
         application { module() }
 
         val response = client.get(urlString = "/v1/diseases?chronicity=invalid&page_size=100")
 
         assertEquals(
-            expected = HttpStatusCode.BadRequest,
+            expected = HttpStatusCode.UnprocessableEntity,
             actual = response.status,
             message = "invalid chronicity must be rejected explicitly",
         )

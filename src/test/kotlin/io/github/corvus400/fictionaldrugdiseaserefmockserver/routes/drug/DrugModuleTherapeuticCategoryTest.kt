@@ -59,7 +59,7 @@ class DrugModuleTherapeuticCategoryTest {
     }
 
     @Test
-    fun `GET drugs therapeutic_category=UNKNOWN_CATEGORY returns HTTP 400 and INVALID_THERAPEUTIC_CATEGORY`() =
+    fun `GET drugs therapeutic_category=UNKNOWN_CATEGORY returns HTTP 422 validation problem`() =
         testApplication {
             application { module() }
 
@@ -68,15 +68,18 @@ class DrugModuleTherapeuticCategoryTest {
             val body = json.parseToJsonElement(string = response.bodyAsText()).jsonObject
             assertEquals(
                 expected = ErrorSnapshot(
-                    status = HttpStatusCode.BadRequest,
-                    code = "INVALID_THERAPEUTIC_CATEGORY",
+                    status = HttpStatusCode.UnprocessableEntity,
+                    field = "therapeutic_category",
                     messageMentionsUnknownCategory = true,
                 ),
                 actual = ErrorSnapshot(
                     status = response.status,
-                    code = body["code"]?.jsonPrimitive?.content,
+                    field = body["errors"]?.jsonArray?.single()?.jsonObject?.get("field")?.jsonPrimitive?.content,
                     messageMentionsUnknownCategory =
-                    body["message"]?.jsonPrimitive?.content?.contains(other = "UNKNOWN_CATEGORY") == true,
+                    body["errors"]?.jsonArray?.single()?.jsonObject?.get(
+                        "reason"
+                    )?.jsonPrimitive?.content?.contains(other = "UNKNOWN_CATEGORY") ==
+                        true,
                 ),
                 message = "invalid therapeutic_category response must describe the rejected value",
             )
@@ -192,7 +195,7 @@ class DrugModuleTherapeuticCategoryTest {
 
     private data class ErrorSnapshot(
         val status: HttpStatusCode,
-        val code: String?,
+        val field: String?,
         val messageMentionsUnknownCategory: Boolean,
     )
 

@@ -1,6 +1,6 @@
 package io.github.corvus400.fictionaldrugdiseaserefmockserver.routes.drug
 
-import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.common.ErrorResponse
+import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.common.ProblemDetails
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.drug.DrugListResponse
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.module
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.plugins.AppJson
@@ -160,15 +160,15 @@ class DrugModuleTest {
         }
 
     @Test
-    fun `GET drugs with invalid sort returns 400 with INVALID_SORT_KEY error`() = testApplication {
+    fun `GET drugs with invalid sort returns 422 validation problem`() = testApplication {
         application { module() }
 
         val response = client.get("/v1/drugs?sort=invalid_key")
 
-        val error = AppJson.decodeFromString<ErrorResponse>(response.bodyAsText())
+        val error = AppJson.decodeFromString<ProblemDetails>(response.bodyAsText())
         assertEquals(
-            expected = ErrorStatusSnapshot(status = HttpStatusCode.BadRequest, code = "INVALID_SORT_KEY"),
-            actual = ErrorStatusSnapshot(status = response.status, code = error.code),
+            expected = ErrorStatusSnapshot(status = HttpStatusCode.UnprocessableEntity, field = "sort"),
+            actual = ErrorStatusSnapshot(status = response.status, field = error.errors?.single()?.field),
         )
     }
 
@@ -200,7 +200,7 @@ class DrugModuleTest {
 
     private data class ErrorStatusSnapshot(
         val status: HttpStatusCode,
-        val code: String,
+        val field: String?,
     )
 
     private data class SortSnapshot(

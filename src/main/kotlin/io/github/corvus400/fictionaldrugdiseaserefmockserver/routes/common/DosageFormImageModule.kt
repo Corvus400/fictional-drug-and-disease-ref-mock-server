@@ -4,13 +4,16 @@ import io.github.corvus400.fictionaldrugdiseaserefmockserver.catalog.EndpointEnt
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.catalog.EndpointMetadata
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.catalog.ScenarioMeta
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.catalog.toEntry
+import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.common.DomainError
+import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.common.DomainException
+import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.common.FieldViolation
+import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.common.ProblemDetails
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.plugins.ApiTag
 import io.github.smiley4.ktoropenapi.get
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
-import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.routing
 import java.io.ByteArrayInputStream
@@ -84,9 +87,15 @@ fun Application.dosageFormImageRoute() {
                 }
                 code(HttpStatusCode.NotFound) {
                     description = "指定 form の画像が存在しない"
+                    body<ProblemDetails> {
+                        mediaTypes(ContentType("application", "problem+json"))
+                    }
                 }
-                code(HttpStatusCode.BadRequest) {
+                code(HttpStatusCode.UnprocessableEntity) {
                     description = "size に S/M/Original 以外を指定"
+                    body<ProblemDetails> {
+                        mediaTypes(ContentType("application", "problem+json"))
+                    }
                 }
             }
         }) {
@@ -95,10 +104,13 @@ fun Application.dosageFormImageRoute() {
                 "S" -> ImageSize.S
                 "M" -> ImageSize.M
                 null, "Original" -> ImageSize.ORIGINAL
-                else -> return@get call.respond(HttpStatusCode.BadRequest)
+                else -> validation(
+                    field = "size",
+                    reason = "Unknown image size: ${call.request.queryParameters["size"]}"
+                )
             }
             val bytes = loadImageBytes(resourcePath = "images/dosage_form/$form.png", size = size)
-                ?: return@get call.respond(HttpStatusCode.NotFound)
+                ?: notFound(resource = "dosage-form-image", id = form)
             call.respondBytes(bytes, ContentType.Image.PNG)
         }
     }
@@ -128,9 +140,15 @@ fun Application.drugImageRoute() {
                 }
                 code(HttpStatusCode.NotFound) {
                     description = "指定 drugId の画像が存在しない"
+                    body<ProblemDetails> {
+                        mediaTypes(ContentType("application", "problem+json"))
+                    }
                 }
-                code(HttpStatusCode.BadRequest) {
+                code(HttpStatusCode.UnprocessableEntity) {
                     description = "size に S/M/Original 以外を指定"
+                    body<ProblemDetails> {
+                        mediaTypes(ContentType("application", "problem+json"))
+                    }
                 }
             }
         }) {
@@ -139,10 +157,13 @@ fun Application.drugImageRoute() {
                 "S" -> ImageSize.S
                 "M" -> ImageSize.M
                 null, "Original" -> ImageSize.ORIGINAL
-                else -> return@get call.respond(HttpStatusCode.BadRequest)
+                else -> validation(
+                    field = "size",
+                    reason = "Unknown image size: ${call.request.queryParameters["size"]}"
+                )
             }
             val bytes = loadImageBytes(resourcePath = "images/drug/$drugId.png", size = size)
-                ?: return@get call.respond(HttpStatusCode.NotFound)
+                ?: notFound(resource = "drug-image", id = drugId)
             call.respondBytes(bytes, ContentType.Image.PNG)
         }
     }
@@ -165,3 +186,9 @@ private fun loadImageBytes(
         output.toByteArray()
     }
 }
+
+private fun notFound(resource: String, id: String): Nothing =
+    throw DomainException(DomainError.NotFound(resource = resource, id = id))
+
+private fun validation(field: String, reason: String): Nothing =
+    throw DomainException(DomainError.Validation(listOf(FieldViolation(field = field, reason = reason))))

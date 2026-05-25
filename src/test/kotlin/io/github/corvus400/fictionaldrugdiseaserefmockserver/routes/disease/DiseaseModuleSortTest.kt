@@ -1,6 +1,6 @@
 package io.github.corvus400.fictionaldrugdiseaserefmockserver.routes.disease
 
-import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.common.ErrorResponse
+import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.common.ProblemDetails
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.model.disease.enums.Icd10Chapter
 import io.github.corvus400.fictionaldrugdiseaserefmockserver.module
 import io.ktor.client.request.get
@@ -61,16 +61,16 @@ class DiseaseModuleSortTest {
         }
 
     @Test
-    fun `GET diseases with invalid sort returns 400 with INVALID_SORT_KEY error`() = testApplication {
+    fun `GET diseases with invalid sort returns 422 validation problem`() = testApplication {
         application { module() }
 
         val response = client.get("/v1/diseases?sort=invalid_key")
 
-        val error = json.decodeFromString<ErrorResponse>(string = response.bodyAsText())
+        val error = json.decodeFromString<ProblemDetails>(string = response.bodyAsText())
         assertEquals(
-            expected = ErrorSnapshot(status = HttpStatusCode.BadRequest, code = "INVALID_SORT_KEY"),
-            actual = ErrorSnapshot(status = response.status, code = error.code),
-            message = "invalid disease sort key must expose INVALID_SORT_KEY",
+            expected = ErrorSnapshot(status = HttpStatusCode.UnprocessableEntity, field = "sort"),
+            actual = ErrorSnapshot(status = response.status, field = error.errors?.single()?.field),
+            message = "invalid disease sort key must expose validation field",
         )
     }
 
@@ -122,7 +122,7 @@ class DiseaseModuleSortTest {
 
     private data class ErrorSnapshot(
         val status: HttpStatusCode,
-        val code: String,
+        val field: String?,
     )
 
     private data class EmptyEnvelopeSnapshot(

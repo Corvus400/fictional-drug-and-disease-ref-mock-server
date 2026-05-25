@@ -104,7 +104,7 @@ class DiseaseModuleDetailTest {
     }
 
     @Test
-    fun `POST admin configs diseaseDetail status_code 404 override swaps body to ErrorResponse NOT_FOUND`() =
+    fun `POST admin configs diseaseDetail status_code 404 override swaps body to problem+json not-found`() =
         testApplication {
             application { module() }
 
@@ -117,38 +117,38 @@ class DiseaseModuleDetailTest {
 
             val body = json.parseToJsonElement(string = response.bodyAsText()).jsonObject
             assertEquals(
-                expected = ErrorResponseSnapshot(
+                expected = ProblemSnapshot(
                     configStatus = HttpStatusCode.OK,
                     status = HttpStatusCode.NotFound,
-                    code = "NOT_FOUND",
-                    message = "Disease not found: disease_0001",
+                    title = "Resource not found",
+                    detail = "Disease not found: disease_0001",
                 ),
-                actual = ErrorResponseSnapshot(
+                actual = ProblemSnapshot(
                     configStatus = configResponse.status,
                     status = response.status,
-                    code = body["code"]?.jsonPrimitive?.content,
-                    message = body["message"]?.jsonPrimitive?.content,
+                    title = body["title"]?.jsonPrimitive?.content,
+                    detail = body["detail"]?.jsonPrimitive?.content,
                 ),
             )
         }
 
     @Test
-    fun `GET diseases unknown id returns 404 with ErrorResponse NOT_FOUND body`() = testApplication {
+    fun `GET diseases unknown id returns 404 with problem+json not-found body`() = testApplication {
         application { module() }
 
         val response = client.get(urlString = "/v1/diseases/disease_9999")
 
         val body = json.parseToJsonElement(string = response.bodyAsText()).jsonObject
         assertEquals(
-            expected = ErrorResponseSnapshot(
+            expected = ProblemSnapshot(
                 status = HttpStatusCode.NotFound,
-                code = "NOT_FOUND",
-                message = "Disease not found: disease_9999",
+                title = "Resource not found",
+                detail = "Disease not found: disease_9999",
             ),
-            actual = ErrorResponseSnapshot(
+            actual = ProblemSnapshot(
                 status = response.status,
-                code = body["code"]?.jsonPrimitive?.content,
-                message = body["message"]?.jsonPrimitive?.content,
+                title = body["title"]?.jsonPrimitive?.content,
+                detail = body["detail"]?.jsonPrimitive?.content,
             ),
         )
     }
@@ -164,11 +164,11 @@ class DiseaseModuleDetailTest {
         val fieldCount: Int,
     )
 
-    private data class ErrorResponseSnapshot(
+    private data class ProblemSnapshot(
         val configStatus: HttpStatusCode? = null,
         val status: HttpStatusCode,
-        val code: String?,
-        val message: String?,
+        val title: String?,
+        val detail: String?,
     )
 
     private data class DetailDelaySnapshot(

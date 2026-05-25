@@ -243,48 +243,48 @@ class DiseaseModuleAdditionalFilterTest {
         }
 
     @Test
-    fun `GET diseases with onset_pattern INVALID returns HTTP 400 and INVALID_ONSET_PATTERN error`() =
+    fun `GET diseases with onset_pattern INVALID returns HTTP 422 validation problem`() =
         testApplication {
             application { module() }
 
             val response = client.get(urlString = "/v1/diseases?onset_pattern=INVALID")
 
             val body = json.parseToJsonElement(string = response.bodyAsText()).jsonObject
-            val message = body["message"]?.jsonPrimitive?.content
+            val message = body["errors"]?.jsonArray?.single()?.jsonObject?.get("reason")?.jsonPrimitive?.content
 
             assertEquals(
                 expected = ErrorSnapshot(
-                    status = HttpStatusCode.BadRequest,
-                    code = "INVALID_ONSET_PATTERN",
+                    status = HttpStatusCode.UnprocessableEntity,
+                    field = "onset_pattern",
                     messageMentionsInvalid = true,
                 ),
                 actual = ErrorSnapshot(
                     status = response.status,
-                    code = body["code"]?.jsonPrimitive?.content,
+                    field = body["errors"]?.jsonArray?.single()?.jsonObject?.get("field")?.jsonPrimitive?.content,
                     messageMentionsInvalid = message?.contains(other = "INVALID") == true,
                 ),
-                message = "ErrorResponse message=$message must mention rejected value INVALID",
+                message = "problem+json reason=$message must mention rejected value INVALID",
             )
         }
 
     @Test
-    fun `GET diseases with exam_category INVALID returns HTTP 400 and INVALID_EXAM_CATEGORY error`() =
+    fun `GET diseases with exam_category INVALID returns HTTP 422 validation problem`() =
         testApplication {
             application { module() }
 
             val response = client.get(urlString = "/v1/diseases?exam_category=INVALID")
 
             val body = json.parseToJsonElement(string = response.bodyAsText()).jsonObject
-            val message = body["message"]?.jsonPrimitive?.content
+            val message = body["errors"]?.jsonArray?.single()?.jsonObject?.get("reason")?.jsonPrimitive?.content
             assertEquals(
                 expected = ErrorSnapshot(
-                    status = HttpStatusCode.BadRequest,
-                    code = "INVALID_EXAM_CATEGORY",
+                    status = HttpStatusCode.UnprocessableEntity,
+                    field = "exam_category",
                     messageMentionsInvalid = true,
                 ),
                 actual = ErrorSnapshot(
                     status = response.status,
-                    code = body["code"]?.jsonPrimitive?.content,
+                    field = body["errors"]?.jsonArray?.single()?.jsonObject?.get("field")?.jsonPrimitive?.content,
                     messageMentionsInvalid = message?.contains(other = "INVALID") == true,
                 ),
             )
@@ -328,7 +328,7 @@ class DiseaseModuleAdditionalFilterTest {
 
     private data class ErrorSnapshot(
         val status: HttpStatusCode,
-        val code: String?,
+        val field: String?,
         val messageMentionsInvalid: Boolean,
     )
 
